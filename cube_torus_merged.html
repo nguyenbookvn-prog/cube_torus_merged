@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cube → Torus (One Page, Core-Linked)</title>
+  <style>
+    html, body { margin:0; height:100%; background:#000; overflow:hidden; }
+    .stage { position:fixed; inset:0; display:grid; place-items:center; }
+    iframe { width:100vw; height:100vh; border:0; display:block; }
+
+    /* Torus will scale out from the old center */
+    #torusStage {
+      opacity:0; pointer-events:none;
+      transform: scale(0.92);
+      transition: opacity 500ms ease, transform 900ms cubic-bezier(.2,.8,.2,1);
+    }
+    #cubeStage.fadeOut { opacity:0; transition:opacity 500ms ease; }
+    #torusStage.show { opacity:1; pointer-events:auto; transform: scale(1); }
+
+    /* Radial flash overlay */
+    #flash { 
+      position:fixed; inset:0; z-index:9999; pointer-events:none; 
+      background: radial-gradient(circle at 50% 50%,
+        rgba(255,255,255,1) 0%,
+        rgba(178,255,204,0.95) 12%,
+        rgba(0,255,102,0.75) 24%,
+        rgba(0,0,0,0) 45%
+      );
+      transform: scale(0.1);
+      opacity: 0;
+      transition: transform 900ms cubic-bezier(.2,.8,.2,1), opacity 900ms ease;
+    }
+
+    /* Torus reveal gate (clip-path opening) */
+    #revealGate {
+      position:fixed; inset:0; z-index:9998; pointer-events:none;
+      background:#000;
+      clip-path: circle(0px at 50% 50%);
+      opacity:1;
+      transition: clip-path 900ms cubic-bezier(.2,.8,.2,1), opacity 400ms ease 650ms;
+    }
+  </style>
+</head>
+<body>
+  <div id="cubeStage" class="stage">
+    <iframe id="cubeFrame" srcdoc="&lt;!doctype html&gt;
+&lt;html lang=&quot;vi&quot;&gt;
+&lt;head&gt;
+  &lt;meta charset=&quot;utf-8&quot;/&gt;
+  &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1, viewport-fit=cover&quot;/&gt;
+  &lt;title&gt;Lục Đạo – Nở sen + Bóng &amp; Vệt kéo trên 6 mặt&lt;/title&gt;
+  &lt;link href=&quot;https://fonts.googleapis.com/css2?family=Share+Tech+Mono&amp;display=swap&quot; rel=&quot;stylesheet&quot;&gt;
+  &lt;style&gt;
+    :root{ --size: 320px; --half: 160px; --green:#00ff66; --green2:#b2ffb2; }
+
+    html,body{height:100%;margin:0}
+    body{
+      background:#000; color:var(--green);
+      font-family:&#x27;Share Tech Mono&#x27;,monospace;
+      touch-action:auto;
+      display:grid; place-items:center;
+      overflow:hidden;
+    }
+
+    .title{
+      position:fixed; left:50%; transform:translateX(-50%);
+      top:calc(12px + env(safe-area-inset-top));
+      color:var(--green2); letter-spacing:.5px; text-shadow:0 0 8px rgba(0,255,102,.35);
+      user-select:none; -webkit-user-select:none; z-index:3;
+      font-size:clamp(12px, 3.5vw, 16px);
+      padding:4px 10px; border-radius:10px; backdrop-filter:blur(2px);
+    }
+
+    #stars{ position:fixed; inset:0; z-index:1; pointer-events:none; display:block; }
+
+    .scene{
+      position:relative;
+      width:min(88vw,600px);
+      height:min(88vw,600px);
+      perspective:1000px;
+      display:grid; place-items:center;
+      z-index:2;
+    }
+
+    .cube{
+      position:relative;
+      transform-style:preserve-3d;
+      width:var(--size); height:var(--size);
+      transform:rotateX(18deg) rotateY(0deg);
+      will-change:transform;
+      cursor:grab;
+      touch-action:none;
+    }
+    .cube.dragging{ cursor:grabbing; }
+
+    .face{
+      position:absolute; inset:0;
+      border:1px solid rgba(0,255,102,.35);
+      border-radius:12px;
+      background:rgba(0,0,0,.45);
+      display:grid; place-items:center; text-align:center; padding:10px;
+      transition: transform 900ms cubic-bezier(.2,.8,.2,1), box-shadow .9s;
+      box-shadow:0 0 0 rgba(0,255,102,0);
+      contain:paint;
+      overflow:hidden; /* để canvas không tràn */
+    }
+    .face h3{ margin:6px 0 4px; font-size:18px; color:var(--green) }
+    .face p{ margin:0; color:var(--green2); font-size:12px }
+
+    .front { transform: translateZ(var(--half)); }
+    .back  { transform: rotateY(180deg) translateZ(var(--half)); }
+    .right { transform: rotateY(90deg)  translateZ(var(--half)); }
+    .left  { transform: rotateY(-90deg) translateZ(var(--half)); }
+    .top   { transform: rotateX(90deg)  translateZ(var(--half)); }
+    .bottom{ transform: rotateX(-90deg) translateZ(var(--half)); }
+
+    /* Điểm sáng ở tâm khối: đom đóm */
+    .core{
+      position:absolute; top:50%; left:50%;
+      width:10px; height:10px; margin:-5px 0 0 -5px;
+      border-radius:999px; background:radial-gradient(circle at 35% 35%, #ffffff 0%, #b2ffcc 25%, #00ff66 55%, #003b1f 62%, rgba(0,0,0,0) 70%);
+      box-shadow:0 0 10px #00ff66, 0 0 24px rgba(0,255,102,.65), 0 0 48px rgba(0,255,102,.35);
+      transform: translateZ(0);
+      opacity:1; pointer-events:none; transition:none;
+      animation: firefly 1.6s ease-in-out infinite alternate;
+    }
+    .core::before,.core::after{ content:&quot;&quot;; position:absolute; inset:0; border-radius:50%; pointer-events:none; }
+    .core::before{ transform: translate(2px,-2px) scale(.55); background: radial-gradient(circle, rgba(255,255,255,.9), rgba(255,255,255,0) 70%); filter: blur(1px); opacity:.8; }
+    .core::after{ inset:-18px; background: radial-gradient(circle, rgba(0,255,102,.45), rgba(0,255,102,0) 60%); filter: blur(8px); opacity:.6; }
+    @keyframes firefly{ 0%{opacity:.95; box-shadow:0 0 8px #00ff66,0 0 16px rgba(0,255,102,.45),0 0 28px rgba(0,255,102,.2);} 15%{opacity:1; box-shadow:0 0 14px #00ff66,0 0 36px rgba(0,255,102,.7),0 0 72px rgba(0,255,102,.35);} 100%{opacity:.8; box-shadow:0 0 10px #00ff66,0 0 28px rgba(0,255,102,.55),0 0 56px rgba(0,255,102,.3);} }
+
+    /* Trạng thái “nở sen” */
+    .cube.bloom .front  { transform: translateZ(calc(var(--half) + 70px)) rotateX(-26deg) scale(1.02); box-shadow:0 10px 30px rgba(0,255,102,.18); }
+    .cube.bloom .back   { transform: rotateY(180deg) translateZ(calc(var(--half) + 70px)) rotateX(26deg)  scale(1.02); box-shadow:0 10px 30px rgba(0,255,102,.18); }
+    .cube.bloom .right  { transform: rotateY(90deg)  translateZ(calc(var(--half) + 70px)) rotateZ(26deg)  scale(1.02); box-shadow:0 10px 30px rgba(0,255,102,.18); }
+    .cube.bloom .left   { transform: rotateY(-90deg) translateZ(calc(var(--half) + 70px)) rotateZ(-26deg) scale(1.02); box-shadow:0 10px 30px rgba(0,255,102,.18); }
+    .cube.bloom .top    { transform: rotateX(90deg)  translateZ(calc(var(--half) + 70px)) rotateZ(26deg)  scale(1.02); box-shadow:0 10px 30px rgba(0,255,102,.18); }
+    .cube.bloom .bottom { transform: rotateX(-90deg) translateZ(calc(var(--half) + 70px)) rotateZ(-26deg) scale(1.02); box-shadow:0 10px 30px rgba(0,255,102,.18); }
+
+/* Tâm 7 sắc khi nở sen */
+.cube.bloom .core{
+  z-index:4;
+  opacity:1;
+  width:18px; height:18px; margin:-9px 0 0 -9px;
+  transform: scale(1.6);
+  background:
+    radial-gradient(circle at 50% 50%, #ffffff 0 22%, rgba(255,255,255,.85) 23%, rgba(255,255,255,0) 45%);
+  box-shadow:
+    0 0 10px #fff,
+    0 0 26px rgba(255,255,255,.9),
+    0 0 56px rgba(255,255,255,.65);
+  transition: transform 1.2s cubic-bezier(.2,.8,.2,1), opacity 0.6s ease-out;
+  animation: pulseCore 1.8s ease-in-out infinite;
+}
+
+/* Vầng quang cầu vồng quay */
+.cube.bloom .core::after{
+  inset:-48px;
+  background: conic-gradient(
+    #ff0000, #ff7f00, #ffff00, #00ff00, #00ffff, #0000ff, #8b00ff, #ff0000
+  );
+  filter: blur(20px) saturate(1.35);
+  opacity:.95;
+  animation: spinHalo 6s linear infinite;
+  mix-blend-mode: screen;
+}
+
+/* Tăng “lõi trắng” &amp; nhịp thở */
+.cube.bloom .core::before{
+  inset:-14px;
+  background: radial-gradient(circle, rgba(255,255,255,.95), rgba(255,255,255,0) 70%);
+  filter: blur(8px);
+  opacity:.9;
+  animation: pulseGlow 1.8s ease-in-out infinite;
+}
+@keyframes spinHalo{
+  to{ transform: rotate(360deg); }
+}
+@keyframes pulseGlow{
+  0%,100%{ opacity:.78; transform: scale(0.96); }
+  50%{ opacity:1; transform: scale(1.06); }
+}
+@keyframes pulseCore{
+  0%,100%{ box-shadow:
+    0 0 10px #fff,
+    0 0 28px rgba(255,255,255,.9),
+    0 0 68px rgba(255,255,255,.7); }
+  50%{ box-shadow:
+    0 0 14px #fff,
+    0 0 42px rgba(255,255,255,1),
+    0 0 96px rgba(255,255,255,.9); }
+}
+
+
+    /* Bóng của tâm sáng trên 6 mặt (chỉ hiển thị khi nở sen) */
+    .shadow-dot{
+      position:absolute; top:0; left:0;
+      width:10px; height:10px; border-radius:999px;
+      pointer-events:none; opacity:0;
+      background: radial-gradient(circle, #b2ffcc 0%, #00ff66 60%, rgba(0,255,102,0) 75%);
+      filter: drop-shadow(0 0 6px rgba(0,255,102,.55));
+      transform: translate(-9999px,-9999px);
+      transition: opacity .35s ease;
+      z-index:2; /* trên canvas vệt kéo */
+    }
+    .cube.bloom .shadow-dot{ opacity:1; }
+
+    /* Canvas vệt kéo đặt phủ lên từng mặt */
+    .face-trail{
+      position:absolute; inset:0;
+      pointer-events:none;
+      z-index:1;
+    }
+  
+/* === Audio Control Button === */
+.audio-ctrl{
+  position: fixed;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 10;
+  font-family: &#x27;Share Tech Mono&#x27;, monospace;
+  background: rgba(0,0,0,.55);
+  color: #b2ffb2;
+  border: 1px solid rgba(0,255,102,.35);
+  border-radius: 10px;
+  padding: 8px 12px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  user-select: none;
+}
+.audio-ctrl:hover{ box-shadow: 0 0 10px rgba(0,255,102,.25); }
+
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;div class=&quot;title&quot; aria-live=&quot;polite&quot;&gt;Hộp 6 cõi luân hồi bao trùm Tâm * Định lực mạnh mẽ dừng vòng lặp * Hộp mở Tâm giải thoát&lt;/div&gt;
+  &lt;canvas id=&quot;stars&quot; aria-hidden=&quot;true&quot;&gt;&lt;/canvas&gt;
+
+  &lt;div class=&quot;scene&quot; id=&quot;scene&quot; role=&quot;application&quot; aria-label=&quot;Khối lục đạo xoay được&quot;&gt;
+    &lt;div id=&quot;cube&quot; class=&quot;cube&quot; aria-label=&quot;Khối lục đạo&quot;&gt;
+      &lt;div class=&quot;core&quot; aria-hidden=&quot;true&quot;&gt;&lt;/div&gt;
+
+      &lt;div class=&quot;face front&quot;&gt;&lt;canvas class=&quot;face-trail&quot; data-face=&quot;front&quot;&gt;&lt;/canvas&gt;&lt;div&gt;&lt;h3&gt;Người&lt;/h3&gt;&lt;p&gt;Tu tập&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+      &lt;div class=&quot;face back&quot;&gt;&lt;canvas class=&quot;face-trail&quot; data-face=&quot;back&quot;&gt;&lt;/canvas&gt;&lt;div&gt;&lt;h3&gt;Súc sinh&lt;/h3&gt;&lt;p&gt;Bản năng&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+      &lt;div class=&quot;face right&quot;&gt;&lt;canvas class=&quot;face-trail&quot; data-face=&quot;right&quot;&gt;&lt;/canvas&gt;&lt;div&gt;&lt;h3&gt;Ngạ quỷ&lt;/h3&gt;&lt;p&gt;Đói khát&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+      &lt;div class=&quot;face left&quot;&gt;&lt;canvas class=&quot;face-trail&quot; data-face=&quot;left&quot;&gt;&lt;/canvas&gt;&lt;div&gt;&lt;h3&gt;A-tu-la&lt;/h3&gt;&lt;p&gt;Tranh đấu&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+      &lt;div class=&quot;face top&quot;&gt;&lt;canvas class=&quot;face-trail&quot; data-face=&quot;top&quot;&gt;&lt;/canvas&gt;&lt;div&gt;&lt;h3&gt;Trời&lt;/h3&gt;&lt;p&gt;Hạnh phúc&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+      &lt;div class=&quot;face bottom&quot;&gt;&lt;canvas class=&quot;face-trail&quot; data-face=&quot;bottom&quot;&gt;&lt;/canvas&gt;&lt;div&gt;&lt;h3&gt;Địa ngục&lt;/h3&gt;&lt;p&gt;Khổ đau&lt;/p&gt;&lt;/div&gt;&lt;/div&gt;
+    &lt;/div&gt;
+  &lt;/div&gt;
+
+&lt;script&gt;
+/* ===== Helpers ===== */
+const prefersReducedMotion = matchMedia(&#x27;(prefers-reduced-motion: reduce)&#x27;).matches;
+const isSmallScreen = () =&gt; Math.min(innerWidth, innerHeight) &lt;= 480;
+
+/* ========= Tự khớp kích thước ========= */
+(function sizeFit(){
+  function viewportSize(){
+    const vv = window.visualViewport;
+    return vv ? { w: vv.width, h: vv.height } : { w: innerWidth, h: innerHeight };
+  }
+  function setSize(){
+    const {w,h} = viewportSize();
+    const s = Math.min(Math.floor(Math.min(w, h)*0.48), 520);
+    document.documentElement.style.setProperty(&#x27;--size&#x27;, s+&#x27;px&#x27;);
+    document.documentElement.style.setProperty(&#x27;--half&#x27;, (s/2)+&#x27;px&#x27;);
+  }
+  setSize();
+  addEventListener(&#x27;resize&#x27;, setSize, {passive:true});
+  if (window.visualViewport){
+    visualViewport.addEventListener(&#x27;resize&#x27;, setSize, {passive:true});
+    visualViewport.addEventListener(&#x27;scroll&#x27;, setSize, {passive:true});
+  }
+})();
+
+/* ========= Đom đóm nảy trong khối ========= */
+(function(){
+  const core = document.querySelector(&#x27;.core&#x27;);
+  if (!core) return;
+
+  let HALF = 160;
+  function updateHalf(){
+    const cssHalf = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(&#x27;--half&#x27;));
+    HALF = isNaN(cssHalf) ? (document.getElementById(&#x27;cube&#x27;).clientWidth/2) : cssHalf;
+  }
+  updateHalf();
+  addEventListener(&#x27;resize&#x27;, updateHalf, {passive:true});
+  if (window.visualViewport){
+    visualViewport.addEventListener(&#x27;resize&#x27;, updateHalf, {passive:true});
+    visualViewport.addEventListener(&#x27;scroll&#x27;, updateHalf, {passive:true});
+  }
+
+  const margin = 8;
+  let pos = {x:0, y:0, z:0};
+  let vel = {x:0, y:0, z:0};
+  let last = performance.now();
+  let running = true;
+
+  function randV(min=80,max=160){ const s=min + Math.random()*(max-min); return (Math.random()&lt;0.5?-1:1)*s; }
+  function jitter(v){ return v * (0.9 + Math.random()*0.2); }
+
+  function reset(){ pos={x:0,y:0,z:0}; vel={x:randV(), y:randV(), z:randV()}; core.style.transform=&#x27;translate3d(0,0,0)&#x27;; }
+  reset();
+
+  function tick(t){
+    if(!running) { requestAnimationFrame(tick); return; }
+    let dt = (t - last)/1000; last = t; const bound = HALF - margin;
+    pos.x += vel.x * dt; pos.y += vel.y * dt; pos.z += vel.z * dt;
+    if (pos.x &gt;  bound){ pos.x =  bound; vel.x = -Math.abs(vel.x); vel.y=jitter(vel.y); vel.z=jitter(vel.z); }
+    if (pos.x &lt; -bound){ pos.x = -bound; vel.x =  Math.abs(vel.x); vel.y=jitter(vel.y); vel.z=jitter(vel.z); }
+    if (pos.y &gt;  bound){ pos.y =  bound; vel.y = -Math.abs(vel.y); vel.x=jitter(vel.x); vel.z=jitter(vel.z); }
+    if (pos.y &lt; -bound){ pos.y = -bound; vel.y =  Math.abs(vel.y); vel.x=jitter(vel.x); vel.z=jitter(vel.z); }
+    if (pos.z &gt;  bound){ pos.z =  bound; vel.z = -Math.abs(vel.z); vel.x=jitter(vel.x); vel.y=jitter(vel.y); }
+    if (pos.z &lt; -bound){ pos.z = -bound; vel.z =  Math.abs(vel.z); vel.x=jitter(vel.x); vel.y=jitter(vel.y); }
+    core.style.transform = `translate3d(${pos.x}px,${pos.y}px,${pos.z}px)`;
+
+    // Cập nhật bóng + vệt kéo trên 6 mặt (nếu đã khởi tạo)
+    if (window.__updateShadows) window.__updateShadows(pos, HALF);
+
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+
+  document.addEventListener(&#x27;visibilitychange&#x27;, ()=&gt;{ running = !document.hidden; last = performance.now(); });
+
+  window.getCoreScreenPos = function(){
+    const rect = core.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const offX = vv ? vv.offsetLeft : 0;
+    const offY = vv ? vv.offsetTop  : 0;
+    return { x: rect.left - offX + rect.width/2, y: rect.top - offY + rect.height/2 };
+  };
+
+  window.getCorePos = () =&gt; ({...pos});
+})();
+
+/* ========= Sao lấp lánh (canvas) ========= */
+const StarField = (function(){
+  const cvs = document.getElementById(&#x27;stars&#x27;);
+  const ctx = cvs.getContext(&#x27;2d&#x27;, { alpha:true, desynchronized:true });
+  let DPR = 1, running = true;
+  let CSS_W = 0, CSS_H = 0;
+
+  function viewportSize(){
+    const vv = window.visualViewport;
+    return vv ? { w: vv.width, h: vv.height } : { w: innerWidth, h: innerHeight };
+  }
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    const {w,h} = viewportSize();
+    CSS_W = Math.floor(w);
+    CSS_H = Math.floor(h);
+    cvs.width  = Math.max(1, Math.floor(CSS_W * DPR));
+    cvs.height = Math.max(1, Math.floor(CSS_H * DPR));
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  resize();
+  addEventListener(&#x27;resize&#x27;, resize, {passive:true});
+  if (window.visualViewport){
+    visualViewport.addEventListener(&#x27;resize&#x27;, resize, {passive:true});
+    visualViewport.addEventListener(&#x27;scroll&#x27;, resize, {passive:true});
+  }
+
+  const stars = [];
+  function spawnBurst(x,y, n=160, speed=1.2){
+    const scale = prefersReducedMotion ? 1 : (isSmallScreen() ? 0.6 : 1);
+    n = Math.floor(n * scale);
+    for(let i=0;i&lt;n;i++){
+      const a = Math.random()*Math.PI*2;
+      const s = speed*(0.5+Math.random()*2.2);
+      const life = 140 + Math.random()*160;
+      const tw = 1.5 + Math.random()*2.5;
+      stars.push({ x,y, vx: Math.cos(a)*s, vy: Math.sin(a)*s, life, age:0, base: 0.45+Math.random()*0.5, tw, size: Math.random()&lt;0.5 ? 1.5 : 2.2 });
+    }
+  }
+
+  function tick(){
+    if(!running){ requestAnimationFrame(tick); return; }
+    ctx.fillStyle = &#x27;rgba(0,0,0,0.25)&#x27;;
+    ctx.fillRect(0,0,CSS_W,CSS_H);
+
+    for(let i=stars.length-1;i&gt;=0;i--){
+      const p = stars[i];
+      p.x += p.vx; p.y += p.vy; p.vx *= 0.996; p.vy *= 0.996; p.age++;
+      const t = p.age/60; const alpha = Math.max(0, Math.min(1, p.base + 0.4*Math.sin(t*p.tw + i)));
+      ctx.globalAlpha = alpha; ctx.fillStyle = &#x27;#00ff66&#x27;;
+      ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
+      if(p.age &gt; p.life){ stars.splice(i,1); }
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(tick);
+  }
+  tick();
+
+  document.addEventListener(&#x27;visibilitychange&#x27;, ()=&gt;{ running = !document.hidden; });
+
+  return {
+    burstFromDomCenter(dom){
+      const r = dom.getBoundingClientRect();
+      const vv = window.visualViewport;
+      const offX = vv ? vv.offsetLeft : 0;
+      const offY = vv ? vv.offsetTop  : 0;
+      spawnBurst(r.left - offX + r.width/2, r.top - offY + r.height/2, 180, 1.6);
+    },
+    burstFromScreenPos(x, y){ spawnBurst(x, y, 180, 1.6); },
+    clear(){ stars.length = 0; },
+  };
+})();
+
+/* ========= “Bóng của tâm sáng” + vệt kéo trên 6 mặt ========= */
+(function faceShadows(){
+  const cube = document.getElementById(&#x27;cube&#x27;);
+  const faces = {
+    front: document.querySelector(&#x27;.face.front&#x27;),
+    back:  document.querySelector(&#x27;.face.back&#x27;),
+    right: document.querySelector(&#x27;.face.right&#x27;),
+    left:  document.querySelector(&#x27;.face.left&#x27;),
+    top:   document.querySelector(&#x27;.face.top&#x27;),
+    bottom:document.querySelector(&#x27;.face.bottom&#x27;),
+  };
+
+  const dots = {};
+  const trails = {}; // { face: {cvs,ctx,w,h,DPR, last:{x,y}} }
+
+  function makeTrailCanvas(faceEl, key){
+    const cvs = faceEl.querySelector(&#x27;canvas.face-trail[data-face=&quot;&#x27;+key+&#x27;&quot;]&#x27;);
+    const ctx = cvs.getContext(&#x27;2d&#x27;, { alpha:true, desynchronized:true });
+    trails[key] = { cvs, ctx, w:0, h:0, DPR:1, last:null };
+    resizeTrail(key);
+  }
+
+  function resizeTrail(key){
+    const t = trails[key]; if(!t) return;
+    const rect = t.cvs.getBoundingClientRect();
+    const DPR = Math.min(window.devicePixelRatio||1, 2);
+    t.DPR = DPR;
+    t.w = Math.max(1, Math.floor(rect.width));
+    t.h = Math.max(1, Math.floor(rect.height));
+    t.cvs.width = Math.floor(t.w * DPR);
+    t.cvs.height= Math.floor(t.h * DPR);
+    t.ctx.setTransform(DPR,0,0,DPR,0,0);
+    // làm mờ nhẹ toàn bộ khi resize để tránh viền
+    t.ctx.clearRect(0,0,t.w,t.h);
+  }
+
+  function resizeAllTrails(){
+    for (const k in trails) resizeTrail(k);
+  }
+  addEventListener(&#x27;resize&#x27;, resizeAllTrails, {passive:true});
+  if (window.visualViewport){
+    visualViewport.addEventListener(&#x27;resize&#x27;, resizeAllTrails, {passive:true});
+    visualViewport.addEventListener(&#x27;scroll&#x27;, resizeAllTrails, {passive:true});
+  }
+
+  // tạo dot và canvas cho mỗi mặt
+  for (const key in faces){
+    const d = document.createElement(&#x27;div&#x27;);
+    d.className = &#x27;shadow-dot&#x27;;
+    faces[key].appendChild(d);
+    dots[key] = d;
+    makeTrailCanvas(faces[key], key);
+  }
+
+  function translate(el, x, y){
+    el.style.transform = `translate(${x}px, ${y}px)`;
+  }
+
+  function getHalf(){
+    const cssHalf = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(&#x27;--half&#x27;));
+    return isNaN(cssHalf) ? (cube.clientWidth/2) : cssHalf;
+  }
+
+  // Tham số vệt kéo
+  const TRAIL_FADE = 0.12;      // mỗi khung hình làm mờ bớt
+  const TRAIL_LINE = 2.2;       // độ dày nét vệt
+  const TRAIL_GLOW = &#x27;rgba(0,255,102,0.85)&#x27;;
+  const TRAIL_COMPOSITE_FADE = &#x27;destination-out&#x27;;
+
+  // Hàm vẽ vệt kéo cho 1 mặt, từ prev -&gt; curr
+  function drawTrail(faceKey, prev, curr){
+    const t = trails[faceKey];
+    if(!t) return;
+    const {ctx, w, h} = t;
+    // phủ 1 lớp mờ đen để &quot;tàn&quot; vệt dần
+    ctx.save();
+    ctx.globalCompositeOperation = TRAIL_COMPOSITE_FADE;
+    ctx.fillStyle = `rgba(0,0,0,${TRAIL_FADE})`;
+    ctx.fillRect(0,0,w,h);
+    ctx.restore();
+
+    // vẽ vệt sáng (thêm sáng kiểu &quot;lighter&quot;)
+    ctx.save();
+    ctx.globalCompositeOperation = &#x27;lighter&#x27;;
+    ctx.lineCap = &#x27;round&#x27;;
+    ctx.lineJoin = &#x27;round&#x27;;
+    ctx.strokeStyle = TRAIL_GLOW;
+    ctx.lineWidth = TRAIL_LINE;
+    // nếu nhảy quá xa (teleport) thì coi như bắt đầu mới
+    const dist = Math.hypot(curr.x - prev.x, curr.y - prev.y);
+    if (dist &gt; Math.max(w,h) * 0.25){
+      // chấm sáng
+      ctx.beginPath();
+      ctx.arc(curr.x, curr.y, TRAIL_LINE, 0, Math.PI*2);
+      ctx.fillStyle = TRAIL_GLOW;
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(curr.x, curr.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // cập nhật mỗi khung hình từ đom đóm
+  window.__updateShadows = function(pos, HALF){
+    const half = getHalf();
+    const size = half * 2;
+    const r = 5;
+
+    const toPxClamp = (u, v) =&gt; ({
+      x: Math.max(0, Math.min(size - 2*r, u + half - r)),
+      y: Math.max(0, Math.min(size - 2*r, v + half - r)),
+    });
+
+    // Tính hệ số mờ theo khoảng cách tới biên (edge fade)
+    function edgeFade(u, v){
+      // u,v đã ở hệ -half..half
+      const dx1 = (u + half),   dx2 = (half - u);
+      const dy1 = (v + half),   dy2 = (half - v);
+      const dMin = Math.max(0, Math.min(dx1, dx2, dy1, dy2)); // khoảng cách tới biên gần nhất
+      const t = Math.max(0, Math.min(1, dMin / (half))); // 0 ở sát biên, 1 ở giữa
+      // cong mượt hơn: mũ 1.5
+      return Math.pow(t, 1.5);
+    }
+
+    // Chỉ vẽ khi đang bloom (nở sen)
+    const blooming = cube.classList.contains(&#x27;bloom&#x27;);
+
+    // FRONT (u,v)=(x,y)
+    {
+      const uv = {u: pos.x, v: pos.y};
+      const p = toPxClamp(uv.u, uv.v);
+      translate(dots.front, p.x, p.y);
+      const fade = edgeFade(uv.u, uv.v);
+      dots.front.style.opacity = blooming ? String(0.25 + 0.75*fade) : &#x27;0&#x27;;
+      const curr = { x: p.x + r, y: p.y + r };
+      const tr = trails.front;
+      if (blooming){
+        if (tr.last) drawTrail(&#x27;front&#x27;, tr.last, curr);
+        tr.last = curr;
+      } else tr.last = null;
+    }
+    // BACK (u,v)=(x,y)
+    {
+      const uv = {u: pos.x, v: pos.y};
+      const p = toPxClamp(uv.u, uv.v);
+      translate(dots.back, p.x, p.y);
+      const fade = edgeFade(uv.u, uv.v);
+      dots.back.style.opacity = blooming ? String(0.25 + 0.75*fade) : &#x27;0&#x27;;
+      const curr = { x: p.x + r, y: p.y + r };
+      const tr = trails.back;
+      if (blooming){
+        if (tr.last) drawTrail(&#x27;back&#x27;, tr.last, curr);
+        tr.last = curr;
+      } else tr.last = null;
+    }
+    // RIGHT (u,v)=(z,y)
+    {
+      const uv = {u: pos.z, v: pos.y};
+      const p = toPxClamp(uv.u, uv.v);
+      translate(dots.right, p.x, p.y);
+      const fade = edgeFade(uv.u, uv.v);
+      dots.right.style.opacity = blooming ? String(0.25 + 0.75*fade) : &#x27;0&#x27;;
+      const curr = { x: p.x + r, y: p.y + r };
+      const tr = trails.right;
+      if (blooming){
+        if (tr.last) drawTrail(&#x27;right&#x27;, tr.last, curr);
+        tr.last = curr;
+      } else tr.last = null;
+    }
+    // LEFT (u,v)=(z,y)
+    {
+      const uv = {u: pos.z, v: pos.y};
+      const p = toPxClamp(uv.u, uv.v);
+      translate(dots.left, p.x, p.y);
+      const fade = edgeFade(uv.u, uv.v);
+      dots.left.style.opacity = blooming ? String(0.25 + 0.75*fade) : &#x27;0&#x27;;
+      const curr = { x: p.x + r, y: p.y + r };
+      const tr = trails.left;
+      if (blooming){
+        if (tr.last) drawTrail(&#x27;left&#x27;, tr.last, curr);
+        tr.last = curr;
+      } else tr.last = null;
+    }
+    // TOP (u,v)=(x,z)
+    {
+      const uv = {u: pos.x, v: pos.z};
+      const p = toPxClamp(uv.u, uv.v);
+      translate(dots.top, p.x, p.y);
+      const fade = edgeFade(uv.u, uv.v);
+      dots.top.style.opacity = blooming ? String(0.25 + 0.75*fade) : &#x27;0&#x27;;
+      const curr = { x: p.x + r, y: p.y + r };
+      const tr = trails.top;
+      if (blooming){
+        if (tr.last) drawTrail(&#x27;top&#x27;, tr.last, curr);
+        tr.last = curr;
+      } else tr.last = null;
+    }
+    // BOTTOM (u,v)=(x,z)
+    {
+      const uv = {u: pos.x, v: pos.z};
+      const p = toPxClamp(uv.u, uv.v);
+      translate(dots.bottom, p.x, p.y);
+      const fade = edgeFade(uv.u, uv.v);
+      dots.bottom.style.opacity = blooming ? String(0.25 + 0.75*fade) : &#x27;0&#x27;;
+      const curr = { x: p.x + r, y: p.y + r };
+      const tr = trails.bottom;
+      if (blooming){
+        if (tr.last) drawTrail(&#x27;bottom&#x27;, tr.last, curr);
+        tr.last = curr;
+      } else tr.last = null;
+    }
+  };
+})();
+
+/* ========= Tự quay + kéo xoay + chạm giữ “nở sen” ========= */
+(function spinDragLongPress(){
+  const cube = document.getElementById(&#x27;cube&#x27;);
+  let rotX = 18, rotY = 0;
+  let autoY = prefersReducedMotion ? 11 : 12;
+  let dragging = false; let lastX = 0, lastY = 0;
+  const HOLD_MS = 500; let holdTimer = null; let holdStartX = 0, holdStartY = 0;
+  const HOLD_MOVE_CANCEL = 10;
+  let bloom = false; let prevAutoY = autoY;
+
+  function apply(){ cube.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`; }
+
+  let lastT = performance.now(); let spinning = true;
+  function loop(t){
+    const dt = (t - lastT)/1000; lastT = t;
+    if(spinning &amp;&amp; !dragging &amp;&amp; !bloom){ rotY += autoY * dt; apply(); }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+  document.addEventListener(&#x27;visibilitychange&#x27;, ()=&gt;{ spinning = !document.hidden; lastT = performance.now(); });
+
+  function startHold(x,y){ clearTimeout(holdTimer); holdStartX=x; holdStartY=y; holdTimer = setTimeout(()=&gt;{ triggerBloom(); }, HOLD_MS); }
+  function cancelHold(){ clearTimeout(holdTimer); holdTimer = null; }
+
+  function clearTrails(){
+    document.querySelectorAll(&#x27;canvas.face-trail&#x27;).forEach(cvs=&gt;{
+      const rect = cvs.getBoundingClientRect();
+      const ctx = cvs.getContext(&#x27;2d&#x27;);
+      const DPR = Math.min(window.devicePixelRatio||1, 2);
+      cvs.width = Math.floor(rect.width * DPR);
+      cvs.height= Math.floor(rect.height* DPR);
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+      ctx.clearRect(0,0,rect.width,rect.height);
+    });
+  }
+
+  function triggerBloom(){
+  bloom = !bloom;
+  cube.classList.toggle(&#x27;bloom&#x27;, bloom);
+
+  const titleEl = document.querySelector(&#x27;.title&#x27;);
+  if (bloom) {
+    // Khi Nở Sen
+    titleEl.textContent = &#x27;Tâm tự do không còn dính mắc * Tâm tự thấy bóng mình phản chiếu dệt nên 6 cõi&#x27;;
+  } else {
+    // Khi đóng lại
+    titleEl.textContent = &#x27;Tâm bao trùm 6 cõi bình đẳng * Tâm Như Là Hộp * Hộp Như là Tâm&#x27;;
+  }
+
+  if(bloom){
+    prevAutoY = autoY;
+    autoY = 0;
+    const p = (typeof getCoreScreenPos === &#x27;function&#x27;) ? getCoreScreenPos() : null;
+    if(p){ StarField.burstFromScreenPos(p.x, p.y); }
+    else { StarField.burstFromDomCenter(cube); }
+  } else {
+    autoY = prevAutoY;
+    clearTrails();
+  }
+}
+
+  function startDrag(x,y){ dragging = true; lastX=x; lastY=y; cube.classList.add(&#x27;dragging&#x27;); startHold(x,y); }
+  function moveDrag(x,y){ if(!dragging) return; const dx=x-lastX, dy=y-lastY; lastX=x; lastY=y;
+    if(Math.hypot(x-holdStartX, y-holdStartY) &gt; HOLD_MOVE_CANCEL) cancelHold();
+    rotY += dx * 0.35; rotX -= dy * 0.35; rotX = Math.max(-89, Math.min(89, rotX)); apply(); }
+  function endDrag(){ dragging = false; cube.classList.remove(&#x27;dragging&#x27;); cancelHold(); }
+
+  if(window.PointerEvent){
+    cube.addEventListener(&#x27;pointerdown&#x27;, e =&gt; { cube.setPointerCapture(e.pointerId); startDrag(e.clientX, e.clientY); e.preventDefault(); });
+    cube.addEventListener(&#x27;pointermove&#x27;, e =&gt; { moveDrag(e.clientX, e.clientY); }, {passive:true});
+    cube.addEventListener(&#x27;pointerup&#x27;,   e =&gt; { endDrag(); try{cube.releasePointerCapture(e.pointerId);}catch(_){} });
+    cube.addEventListener(&#x27;pointercancel&#x27;, endDrag);
+  } else {
+    cube.addEventListener(&#x27;mousedown&#x27;, e =&gt; { startDrag(e.clientX, e.clientY); });
+    window.addEventListener(&#x27;mousemove&#x27;, e =&gt; { moveDrag(e.clientX, e.clientY); }, {passive:true});
+    window.addEventListener(&#x27;mouseup&#x27;, endDrag);
+    cube.addEventListener(&#x27;touchstart&#x27;, e =&gt; { const t=e.touches[0]; startDrag(t.clientX,t.clientY); }, {passive:true});
+    window.addEventListener(&#x27;touchmove&#x27;, e =&gt; { if(!dragging) return; const t=e.touches[0]; moveDrag(t.clientX,t.clientY); }, {passive:true});
+    window.addEventListener(&#x27;touchend&#x27;, endDrag);
+  }
+
+  cube.addEventListener(&#x27;wheel&#x27;, e =&gt; { autoY = Math.max(-60, Math.min(60, autoY + (e.deltaY&gt;0 ? -2 : 2))); e.preventDefault(); }, {passive:false});
+
+  let lastTap = 0;
+  cube.addEventListener(&#x27;dblclick&#x27;, () =&gt; { rotX=18; rotY=0; apply(); });
+  cube.addEventListener(&#x27;click&#x27;, () =&gt; { const now=performance.now(); if(now-lastTap&lt;260){ rotX=18; rotY=0; apply(); } lastTap=now; });
+})();
+&lt;/script&gt;
+
+&lt;!-- === Audio ghi âm === --&gt;
+&lt;audio id=&quot;bgAudio&quot; src=&quot;https://nonla.vn/wp-content/uploads/2025/09/Recording-25.wav&quot; preload=&quot;auto&quot; playsinline&gt;&lt;/audio&gt;
+
+&lt;!-- Nút điều khiển gọn nhẹ --&gt;
+&lt;button class=&quot;audio-ctrl&quot; id=&quot;audioToggle&quot; aria-label=&quot;Phát/Tạm dừng ghi âm&quot;&gt;
+  🔊 Play
+&lt;/button&gt;
+
+&lt;script&gt;
+(function audioInit(){
+  const audio = document.getElementById(&#x27;bgAudio&#x27;);
+  const btn   = document.getElementById(&#x27;audioToggle&#x27;);
+  if(!audio || !btn) return;
+
+  let unlocked = false;
+
+  function syncBtn(){
+    btn.textContent = audio.paused ? &#x27;🔊 Play&#x27; : &#x27;⏸ Pause&#x27;;
+  }
+
+  async function unlockAndPlay(){
+    if (unlocked) return;
+    try{
+      audio.muted = false;
+      audio.volume = 1.0;
+      await audio.play();
+      unlocked = true;
+      syncBtn();
+      window.removeEventListener(&#x27;pointerdown&#x27;, unlockAndPlay, {passive:true});
+      window.removeEventListener(&#x27;touchstart&#x27;, unlockAndPlay, {passive:true});
+      window.removeEventListener(&#x27;keydown&#x27;, unlockAndPlay);
+    }catch(e){
+      // Autoplay blocked; user can click the button
+    }
+  }
+
+  btn.addEventListener(&#x27;click&#x27;, async ()=&gt;{
+    try{
+      if(audio.paused){ await audio.play(); }
+      else{ audio.pause(); }
+      syncBtn();
+    }catch(e){}
+  });
+
+  window.addEventListener(&#x27;pointerdown&#x27;, unlockAndPlay, {passive:true});
+  window.addEventListener(&#x27;touchstart&#x27;, unlockAndPlay, {passive:true});
+  window.addEventListener(&#x27;keydown&#x27;, unlockAndPlay);
+
+  const cube = document.getElementById(&#x27;cube&#x27;);
+  if (cube){
+    const obs = new MutationObserver(async (muts)=&gt;{
+      for (const m of muts){
+        if (m.type === &#x27;attributes&#x27; &amp;&amp; m.attributeName === &#x27;class&#x27;){
+          if (cube.classList.contains(&#x27;bloom&#x27;)){
+            try{ audio.muted=false; await audio.play(); syncBtn(); }catch(_){}
+          }
+        }
+      }
+    });
+    obs.observe(cube, { attributes:true });
+  }
+
+  syncBtn();
+})();
+// ======= Auto Bloom / Close Loop =======
+(function autoBloomLoop(){
+  const cube = document.getElementById(&#x27;cube&#x27;);
+  if (!cube) return;
+
+  // Hàm chuyển trạng thái bloom (mở/đóng)
+  function toggleBloom(force){
+    const isBloom = cube.classList.contains(&#x27;bloom&#x27;);
+    // force = true =&gt; mở; force = false =&gt; đóng; undefined =&gt; đảo trạng thái
+    if (force === true &amp;&amp; !isBloom) cube.classList.add(&#x27;bloom&#x27;);
+    else if (force === false &amp;&amp; isBloom) cube.classList.remove(&#x27;bloom&#x27;);
+    else if (force === undefined) cube.classList.toggle(&#x27;bloom&#x27;);
+  }
+
+  // Hàm vòng lặp đóng/mở
+  let stop = false;
+  function loop(){
+    if (stop) return;
+    toggleBloom(true);             // mở sau 5s
+    setTimeout(()=&gt;{
+      if (stop) return;
+      toggleBloom(false);          // đóng sau 5s tiếp
+      setTimeout(loop, 5000);      // lặp lại
+    }, 5000);
+  }
+
+  // Bắt đầu vòng lặp sau 5 giây từ lúc load
+  const startTimer = setTimeout(loop, 5000);
+
+  // Nếu người dùng chạm/giữ/kéo cube thì dừng vòng lặp
+  const stopLoop = () =&gt; { stop = true; clearTimeout(startTimer); };
+  cube.addEventListener(&#x27;pointerdown&#x27;, stopLoop, { once:true });
+  cube.addEventListener(&#x27;touchstart&#x27;, stopLoop, { once:true });
+})();
+(function autoBloomLoop(){
+  const cube = document.getElementById(&#x27;cube&#x27;);
+  if (!cube) return;
+
+  function toggleBloom(force){
+    const isBloom = cube.classList.contains(&#x27;bloom&#x27;);
+    if (force === true &amp;&amp; !isBloom) cube.classList.add(&#x27;bloom&#x27;);
+    else if (force === false &amp;&amp; isBloom) cube.classList.remove(&#x27;bloom&#x27;);
+    else if (force === undefined) cube.classList.toggle(&#x27;bloom&#x27;);
+  }
+
+  let stop = false;          // tạm dừng vòng lặp
+  let inactivityTimer = null; // đếm 3s không tương tác
+  let loopTimerOpen = null;   // timer cho lần mở
+  let loopTimerClose = null;  // timer cho lần đóng
+
+  function clearLoopTimers(){
+    clearTimeout(loopTimerOpen);
+    clearTimeout(loopTimerClose);
+  }
+
+  function loop(){
+    if (stop) return;
+    toggleBloom(true); // mở sau 5s
+    loopTimerOpen = setTimeout(()=&gt;{
+      if (stop) return;
+      toggleBloom(false); // đóng sau 5s
+      loopTimerClose = setTimeout(loop, 5000);
+    }, 5000);
+  }
+
+  function startLoop(){
+    stop = false;
+    clearLoopTimers();
+    loop();
+  }
+
+  function pauseLoop(){
+    stop = true;
+    clearLoopTimers();
+  }
+
+  // Bắt đầu chu kỳ sau 5 giây khi load
+  setTimeout(startLoop, 5000);
+
+  // ----- Theo dõi tương tác -----
+  function userInteracted(){
+    pauseLoop(); // tạm dừng ngay
+    clearTimeout(inactivityTimer);
+    inactivityTimer = setTimeout(()=&gt;{ startLoop(); }, 3000); // 3s không tương tác -&gt; khởi động lại
+  }
+
+  [&#x27;pointerdown&#x27;,&#x27;touchstart&#x27;,&#x27;mousemove&#x27;,&#x27;touchmove&#x27;,&#x27;wheel&#x27;,&#x27;keydown&#x27;]
+    .forEach(evt =&gt; window.addEventListener(evt, userInteracted, {passive:true}));
+})();
+&lt;/script&gt;
+
+&lt;/body&gt;
+&lt;/html&gt;"></iframe>
+  </div>
+
+  <div id="torusStage" class="stage">
+    <iframe id="torusFrame" srcdoc="&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;vi&quot;&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot; /&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot; /&gt;
+&lt;title&gt;Torus Hex Flow&lt;/title&gt;
+&lt;style&gt;
+  html,body{height:100%;margin:0;background:#000;}
+  canvas{width:100%;height:100%;display:block;}
+  .hint{
+    position:fixed;left:12px;bottom:10px;color:#bbb;
+    font:12px/1.2 system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    opacity:.75;user-select:none
+  }
+&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;canvas id=&quot;gl&quot;&gt;&lt;/canvas&gt;
+&lt;div class=&quot;hint&quot;&gt;&lt;/div&gt;
+
+&lt;script&gt;
+const canvas = document.getElementById(&#x27;gl&#x27;);
+const gl = canvas.getContext(&#x27;webgl&#x27;, { antialias: true });
+if(!gl){ alert(&#x27;WebGL không khả dụng&#x27;); }
+
+function fit(){ const d=window.devicePixelRatio||1;
+  canvas.width=innerWidth*d; canvas.height=innerHeight*d; gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+}
+addEventListener(&#x27;resize&#x27;,fit); fit();
+
+const vert = `
+attribute vec2 aPos;
+void main(){ gl_Position = vec4(aPos,0.0,1.0); }
+`;
+
+const frag = `
+precision highp float;
+
+uniform vec2  uRes;
+uniform float uTime;
+uniform float uZoom;
+uniform mat3  uRot;
+
+// --- tiện ích ---
+float sdTorus(vec3 p, vec2 t){           // t.x = bán kính lớn (R), t.y = bán kính nhỏ (r)
+  vec2 q = vec2(length(p.xz) - t.x, p.y);
+  return length(q) - t.y;
+}
+vec3 rotateY(vec3 p, float a){
+  float c=cos(a), s=sin(a);
+  return vec3(c*p.x+s*p.z, p.y, -s*p.x+c*p.z);
+}
+vec3 rotateX(vec3 p, float a){
+  float c=cos(a), s=sin(a);
+  return vec3(p.x, c*p.y - s*p.z, s*p.y + c*p.z);
+}
+vec3 estimateNormal(vec3 p, vec2 tor){
+  const float e = 0.0005;
+  vec2 h = vec2(e, 0.0);
+  return normalize(vec3(
+    sdTorus(p + vec3(h.x, h.y, h.y), tor) - sdTorus(p - vec3(h.x, h.y, h.y), tor),
+    sdTorus(p + vec3(h.y, h.x, h.y), tor) - sdTorus(p - vec3(h.y, h.x, h.y), tor),
+    sdTorus(p + vec3(h.y, h.y, h.x), tor) - sdTorus(p - vec3(h.y, h.y, h.x), tor)
+  ));
+}
+
+// chuyển HSV -&gt; RGB để tô cầu vồng
+vec3 hsv2rgb(vec3 c){
+  vec3 p = abs(fract(c.xxx + vec3(0., 2., 1.)/3.)*6. - 3.);
+  return c.z * mix(vec3(1.), clamp(p-1., 0., 1.), c.y);
+}
+
+// lưới HEX trong tọa độ 2D (uv) dựa trên ba vectơ cơ sở của mạng lục giác
+float hexWire(vec2 uv, float scale, float thickness){
+  // scale lớn -&gt; nhiều ô
+  vec2 p = uv * scale;
+
+  // ba hướng của mạng tam giác (tạo cạnh lục giác)
+  const float SQ3 = 1.7320508075688772;
+  vec2 v1 = normalize(vec2(1.0, 0.0));
+  vec2 v2 = normalize(vec2(0.5,  SQ3*0.5));
+  vec2 v3 = normalize(vec2(-0.5, SQ3*0.5));
+
+  float l1 = abs(fract(dot(p, v1)) - 0.5);
+  float l2 = abs(fract(dot(p, v2)) - 0.5);
+  float l3 = abs(fract(dot(p, v3)) - 0.5);
+  float d  = min(l1, min(l2, l3));      // gần đường kẻ nào nhất
+
+  // chuyển khoảng cách sang cường độ đường kẻ (wire)
+  float edge = smoothstep(thickness, thickness*0.5, d);
+  return edge; // 1.0 ~ đường; 0.0 ~ nền
+}
+
+// lấy UV trên bề mặt torus từ góc phương vị (major) và góc nhỏ (minor)
+vec2 torusUV(vec3 p, float R){
+  float aMajor = atan(p.z, p.x);
+  float r = length(p.xz);
+  float aMinor = atan(p.y, r - R);
+  return vec2(aMajor, aMinor) / (2.0*3.1415926535);
+}
+
+// ánh sáng đơn giản phong/lambert
+float lighting(vec3 n, vec3 pos, vec3 eye){
+  vec3 l = normalize(vec3(0.7,0.9,0.2));
+  float diff = max(dot(n,l), 0.0);
+  vec3 h = normalize(l + normalize(eye - pos));
+  float spec = pow(max(dot(n,h), 0.0), 32.0);
+  return diff + 0.25*spec;
+}
+
+void main(){
+  vec2 uv = (gl_FragCoord.xy - 0.5*uRes) / uRes.y;
+
+  // Camera
+  float t = uTime*0.6;
+  vec3 ro = vec3(0.0, 0.0, 3.0/uZoom);
+  vec3 rd = normalize(vec3(uv, -1.6));
+
+  // Xoay cả cảnh cho &quot;chuyển động như torus&quot;
+  mat3 R = uRot;
+  ro = R * ro;
+  rd = R * rd;
+
+  // Ray marching đến torus
+  float Rmaj = 0.49;   // bán kính lớn
+  float rmin = 0.49;   // bán kính nhỏ
+  vec3 p = ro;
+  float d=0.0, total=0.0;
+  bool hit=false;
+  for(int i=0;i&lt;120;i++){
+    d = sdTorus(p, vec2(Rmaj, rmin));
+    if(d&lt;0.001){ hit=true; break; }
+    if(total&gt;8.0) break;
+    total += d;
+    p += rd * d;
+  }
+
+  vec3 col = vec3(0.0);
+  if(hit){
+    vec3 n = estimateNormal(p, vec2(Rmaj, rmin));
+
+    // Tọa độ bề mặt -&gt; lưới hex + màu cầu vồng
+    vec2 tuv = torusUV(p, Rmaj);
+
+    // tạo hơi &quot;trôi&quot; theo thời gian để nhìn như luồng chảy trên torus
+    tuv += vec2(t*0.06, -t*0.10);
+
+    float wire = hexWire(tuv, 16.0, 0.07);  // scale, độ dày line
+    float core = hexWire(tuv, 16.0, 0.015); // viền mảnh bên trong (tăng chi tiết)
+
+    // màu: cầu vồng theo hướng u, nhấn mạnh đường lưới
+    vec3 base = hsv2rgb(vec3(fract(tuv.x*1.0 + t*0.03), 1.0, 0.9));
+    col = base * 0.25;                   // nền mờ
+    col = mix(col, base*1.6, wire);      // đường lưới chính
+    col = mix(col, vec3(1.0), core*0.5); // gân sáng
+
+    // ánh sáng
+    float li = lighting(n, p, ro);
+    col *= li;
+
+    // đổ bóng dịu theo độ xa
+    float fog = exp(-0.25*total);
+    col = mix(vec3(0.0), col, fog);
+  }
+
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
+function compile(type, src){
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src); gl.compileShader(sh);
+  if(!gl.getShaderParameter(sh, gl.COMPILE_STATUS)){
+    console.error(gl.getShaderInfoLog(sh)); throw new Error(&#x27;Shader compile error&#x27;);
+  }
+  return sh;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER,   vert));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, frag));
+gl.linkProgram(prog);
+if(!gl.getProgramParameter(prog, gl.LINK_STATUS)){
+  console.error(gl.getProgramInfoLog(prog)); throw new Error(&#x27;Link error&#x27;);
+}
+gl.useProgram(prog);
+
+// full-screen triangle
+const buf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+  -1,-1,  3,-1,  -1,3
+]), gl.STATIC_DRAW);
+const loc = gl.getAttribLocation(prog,&#x27;aPos&#x27;);
+gl.enableVertexAttribArray(loc);
+gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+// uniforms
+const uRes  = gl.getUniformLocation(prog, &#x27;uRes&#x27;);
+const uTime = gl.getUniformLocation(prog, &#x27;uTime&#x27;);
+const uZoom = gl.getUniformLocation(prog, &#x27;uZoom&#x27;);
+const uRot  = gl.getUniformLocation(prog, &#x27;uRot&#x27;);
+
+let start = performance.now();
+let zoom = 1.0;
+
+// xoay bằng chuột
+let dragging=false, lastX=0, lastY=0, rotX=0.35, rotY=0.6;
+canvas.addEventListener(&#x27;mousedown&#x27;,e=&gt;{dragging=true;lastX=e.clientX;lastY=e.clientY;});
+addEventListener(&#x27;mouseup&#x27;,()=&gt;dragging=false);
+addEventListener(&#x27;mousemove&#x27;,e=&gt;{
+  if(!dragging) return;
+  const dx=(e.clientX-lastX)/canvas.clientWidth;
+  const dy=(e.clientY-lastY)/canvas.clientHeight;
+  rotY += dx*3.0;
+  rotX += dy*3.0;
+  lastX=e.clientX; lastY=e.clientY;
+});
+// zoom
+canvas.addEventListener(&#x27;wheel&#x27;, e=&gt;{
+  e.preventDefault();
+  zoom *= Math.pow(1.001, -e.deltaY);
+  zoom = Math.max(0.5, Math.min(2.5, zoom));
+},{passive:false});
+
+// tạo ma trận xoay (X rồi Y)
+function rotMat(rx, ry, t){
+  const cx=Math.cos(rx), sx=Math.sin(rx);
+  const cy=Math.cos(ry), sy=Math.sin(ry);
+
+  // quay nhẹ theo thời gian để tạo &quot;dòng chảy torus&quot;
+  const tz = t*0.25, cz=Math.cos(tz), sz=Math.sin(tz);
+
+  // R = Rz * Ry * Rx
+  const m00 = cz*cy,            m01 = cz*sy*sx - sz*cx,  m02 = cz*sy*cx + sz*sx;
+  const m10 = sz*cy,            m11 = sz*sy*sx + cz*cx,  m12 = sz*sy*cx - cz*sx;
+  const m20 = -sy,              m21 = cy*sx,             m22 = cy*cx;
+
+  // thêm xoay tay người dùng
+  const cyu=Math.cos(ry), syu=Math.sin(ry);
+  const cxu=Math.cos(rx), sxu=Math.sin(rx);
+
+  // Ry_user * Rx_user
+  const u00=cyu, u01=0,   u02=syu;
+  const u10=syu*sxu, u11=cxu, u12=-cyu*sxu;
+  const u20=-syu*cxu, u21=sxu, u22=cyu*cxu;
+
+  // R_final = R * U
+  return [
+    m00*u00 + m01*u10 + m02*u20,  m00*u01 + m01*u11 + m02*u21,  m00*u02 + m01*u12 + m02*u22,
+    m10*u00 + m11*u10 + m12*u20,  m10*u01 + m11*u11 + m12*u21,  m10*u02 + m11*u12 + m12*u22,
+    m20*u00 + m21*u10 + m22*u20,  m20*u01 + m21*u11 + m22*u21,  m20*u02 + m21*u12 + m22*u22
+  ];
+}
+
+function frame(){
+  fit();
+  const t = (performance.now()-start)/1000;
+
+  gl.uniform2f(uRes, gl.drawingBufferWidth, gl.drawingBufferHeight);
+  gl.uniform1f(uTime, t);
+  gl.uniform1f(uZoom, zoom);
+  const m = rotMat(rotX, rotY, t);
+  gl.uniformMatrix3fv(uRot, false, new Float32Array(m));
+
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  requestAnimationFrame(frame);
+}
+frame();
+&lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe>
+  </div>
+
+  <div id="flash" hidden></div>
+  <div id="revealGate" hidden></div>
+
+  <script>
+  (function main() {
+    const cubeStage = document.getElementById('cubeStage');
+    const torusStage = document.getElementById('torusStage');
+    const cubeFrame = document.getElementById('cubeFrame');
+    const torusFrame = document.getElementById('torusFrame');
+    const flash = document.getElementById('flash');
+    const gate = document.getElementById('revealGate');
+
+    // Helper to find audio element inside cube iframe
+    function findCubeAudio(doc) {
+      if (!doc) return null;
+      return doc.querySelector('#bgAudio, audio');
+    }
+
+    // Try to query the exact core center exposed by cube code
+    function getCubeCoreCenter() {
+      try {
+        const w = cubeFrame.contentWindow;
+        if (w && typeof w.getCoreScreenPos === 'function') {
+          const p = w.getCoreScreenPos();
+          if (p && typeof p.x === 'number' && typeof p.y === 'number') return p;
+        }
+      } catch(e) { /* cross-origin or other issue */ }
+      // Fallback: center of viewport
+      return { x: innerWidth/2, y: innerHeight/2 };
+    }
+
+    // Run transition: glow flash -> swap -> torus reveal (linked to old core center)
+    function runTransition() {
+      const pos = getCubeCoreCenter();
+      const fromX = pos.x, fromY = pos.y;
+
+      // Position flash center
+      flash.style.background = `radial-gradient(circle at ${fromX}px ${fromY}px,
+        rgba(255,255,255,1) 0%,
+        rgba(178,255,204,0.95) 12%,
+        rgba(0,255,102,0.75) 24%,
+        rgba(0,0,0,0) 45%
+      )`;
+      flash.hidden = false;
+
+      // Fade cube UI
+      cubeStage.classList.add('fadeOut');
+
+      // Animate flash
+      requestAnimationFrame(() => {
+        flash.style.opacity = '0.85';
+        flash.style.transform = 'scale(35)';
+      });
+
+      // After flash covers screen, swap to torus; set transform origin to same point
+      setTimeout(() => {
+        // Make torus scale from the old core center
+        torusStage.style.transformOrigin = `${fromX}px ${fromY}px`;
+
+        // show torus with reveal gate centered at old core
+        torusStage.classList.add('show');
+        gate.hidden = false;
+        gate.style.clipPath = `circle(0px at ${fromX}px ${fromY}px)`;
+        requestAnimationFrame(() => {
+          gate.style.clipPath = `circle(150vmax at ${fromX}px ${fromY}px)`;
+          setTimeout(() => gate.style.opacity = '0', 650);
+          setTimeout(() => gate.hidden = true, 1200);
+        });
+      }, 550);
+
+      // Cleanup flash a bit later
+      setTimeout(() => {
+        flash.hidden = true;
+        cubeStage.style.display = 'none';
+      }, 1200);
+    }
+
+    // Wire up: when cube iframe loads, attach audio ended handler
+    cubeFrame.addEventListener('load', () => {
+      try {
+        const doc = cubeFrame.contentDocument || cubeFrame.contentWindow?.document;
+        const audio = findCubeAudio(doc);
+        if (audio) {
+          audio.addEventListener('ended', () => runTransition());
+        }
+        // Shortcut: triple-click anywhere on cube to trigger
+        let taps = 0, timer = null;
+        doc.addEventListener('click', () => {
+          clearTimeout(timer);
+          taps++;
+          timer = setTimeout(() => taps = 0, 1200);
+          if (taps >= 3) runTransition();
+        });
+      } catch (e) {
+        console.warn('Could not access cube iframe contents:', e);
+      }
+    });
+
+    torusFrame.addEventListener('load', () => { /* no-op */ });
+  })();
+  </script>
+</body>
+</html>
